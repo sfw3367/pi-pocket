@@ -73,7 +73,15 @@
       cloudflaredPathPlaceholder: "留空自动检测系统 PATH 或自动下载",
       saveTunnelConfig: "保存隧道配置",
       advancedTitle: "高级设置与诊断",
-      advancedSub: "代理端口、非 SSE 压缩、上游地址覆盖与网卡黑名单",
+      advancedSub: "本机权限继承、代理端口、非 SSE 压缩、上游地址覆盖与网卡黑名单",
+      inheritDesktopPermissionsLabel: "手机发消息继承本机权限（免本地弹窗）",
+      inheritDesktopPermissionsHint:
+        "开启后，手机发送的对话将通过宿主直连触发并沿用本机权限模式（如全自动 auto），不再被原生局域网 WebUI 降级为每次询问。请确保公网 PIN 强度并妥善保管。",
+      dispatchActive: "已生效（宿主直连）",
+      dispatchQueued: "排队 {n}",
+      dispatchDisabled: "已关闭（走原生 LAN）",
+      dispatchPausedUpstream: "已暂停（自定义上游）",
+      dispatchNeedRestart: "需重启 PI-Desktop 激活权限",
       proxyPortLabel: "本地代理端口（默认 37181）",
       compressionLabel: "启用 Brotli / Gzip 压缩（自动跳过 SSE 实时流）",
       upstreamOverrideLabel: "手动覆盖上游地址（可选）",
@@ -167,7 +175,15 @@
       cloudflaredPathPlaceholder: "Blank = auto-detect system PATH or download",
       saveTunnelConfig: "Save Tunnel Config",
       advancedTitle: "Advanced & Diagnostics",
-      advancedSub: "Proxy port, non-SSE compression, upstream override, and adapter blacklist",
+      advancedSub: "Desktop permission inheritance, proxy port, non-SSE compression, upstream override, and adapter blacklist",
+      inheritDesktopPermissionsLabel: "Inherit desktop permissions for mobile turns (no local prompt)",
+      inheritDesktopPermissionsHint:
+        "When enabled, mobile turns are dispatched via the desktop host and inherit local permission mode (e.g. Auto) instead of LAN WebUI's ask ceiling. Keep your public PIN strong and private.",
+      dispatchActive: "Active (Host Dispatch)",
+      dispatchQueued: "{n} queued",
+      dispatchDisabled: "Off (Native LAN)",
+      dispatchPausedUpstream: "Paused (Custom Upstream)",
+      dispatchNeedRestart: "Restart PI-Desktop to activate",
       proxyPortLabel: "Local Proxy Port (default 37181)",
       compressionLabel: "Enable Brotli / Gzip compression (skips SSE streams)",
       upstreamOverrideLabel: "Manual Upstream Override (Optional)",
@@ -305,7 +321,7 @@
 
   function renderSnapshot(s) {
     snapshot = s;
-    const { proxy, upstream, lan, public: pub, cloudflared, advanced } = s;
+    const { proxy, upstream, lan, public: pub, cloudflared, advanced, desktopDispatch } = s;
 
     // 1. Top status pills
     const proxyPill = $("pillProxy");
@@ -477,6 +493,35 @@
       : t("cloudflaredMissing");
 
     // 5. Advanced Card
+    const dd = desktopDispatch && typeof desktopDispatch === "object" ? desktopDispatch : {};
+    const inheritEnabled =
+      typeof advanced.inheritDesktopPermissions === "boolean"
+        ? advanced.inheritDesktopPermissions
+        : Boolean(dd.enabled);
+    $("inheritDesktopPermissionsToggle").checked = inheritEnabled;
+
+    const dispatchBadge = $("desktopDispatchBadge");
+    const queued = Number(dd.queuedCount) > 0 ? Number(dd.queuedCount) : 0;
+    if (dd.active === true) {
+      dispatchBadge.className = "pill pill-ok";
+      dispatchBadge.textContent =
+        queued > 0
+          ? `${t("dispatchActive")} · ${t("dispatchQueued").replace("{n}", String(queued))}`
+          : t("dispatchActive");
+    } else if (dd.pausedReason === "disabled") {
+      dispatchBadge.className = "pill";
+      dispatchBadge.textContent = t("dispatchDisabled");
+    } else if (dd.pausedReason === "upstream_override") {
+      dispatchBadge.className = "pill pill-warn";
+      dispatchBadge.textContent = t("dispatchPausedUpstream");
+    } else if (!dd.permissionGranted) {
+      dispatchBadge.className = "pill pill-warn";
+      dispatchBadge.textContent = t("dispatchNeedRestart");
+    } else {
+      dispatchBadge.className = "pill";
+      dispatchBadge.textContent = t("dispatchDisabled");
+    }
+
     if (!formDirty.advanced) {
       if (document.activeElement !== $("proxyPortInput")) {
         $("proxyPortInput").value = String(proxy.configuredPort || 37181);
@@ -490,7 +535,7 @@
       }
     }
 
-    scheduleNextPoll(isTransitioning || pub.phase === "reconnecting");
+    scheduleNextPoll(isTransitioning || pub.phase === "reconnecting" || queued > 0);
   }
 
   function setTunnelModeUI(mode) {
@@ -711,9 +756,21 @@
     $("compressionToggle").addEventListener("change", () => {
       formDirty.advanced = true;
     });
+    $("inheritDesktopPermissionsToggle").addEventListener("change", (e) => {
+      const inheritDesktopPermissions = e.target.checked;
+      runAction(
+        () =>
+          invoke("pocket.settings.update", {
+            inheritDesktopPermissions,
+            pairCode,
+          }),
+        t("savedToast")
+      );
+    });
     $("saveAdvancedBtn").addEventListener("click", () => {
       const proxyPort = Number($("proxyPortInput").value);
       const compressionEnabled = $("compressionToggle").checked;
+      const inheritDesktopPermissions = $("inheritDesktopPermissionsToggle").checked;
       const upstreamOverride = $("upstreamOverrideInput").value.trim();
       const blacklist = $("blacklistInput").value.trim();
       formDirty.advanced = false;
@@ -722,6 +779,7 @@
         return invoke("pocket.settings.update", {
           proxyPort,
           compressionEnabled,
+          inheritDesktopPermissions,
           upstreamOverride,
           pairCode,
         });

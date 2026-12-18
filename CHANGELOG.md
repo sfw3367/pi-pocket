@@ -2,6 +2,20 @@
 
 本文件记录 **PI Pocket (`local.pi-pocket`)** 的主要变更历史。
 
+## [0.2.0] - 2026-12-18
+
+### 新增功能
+- **手机发消息继承本机权限（免本地弹窗）**：新增 `lib/desktop-turn.js` 宿主直连调度模块，拦截经 PIN 认证后的 `POST /v1/sessions/:id/turns` 请求，在完整复用原生 `GET /v1/me`（设备 Cookie + 常时间 `X-CSRF-Token` + `access.chat`）与 `GET /v1/sessions/:id`（`readOnly` / `archived` / `canSelectModel`）校验后，通过 `pi.desktop.invoke("agent/prompt")` 直连派发，完整继承桌面端当前权限模式（如全自动 `Auto`）而不触发原生局域网 WebUI 的每次弹窗询问。
+- **完整兼容原生发消息协议**：支持纯文本 `application/json` 与 `multipart/form-data` 图片/文件附件（含二进制安全解析、PNG/JPEG/GIF/WebP 魔数识别、暂存至会话 scratch 目录与并发上传限流）、`Idempotency-Key` 幂等重放与冲突检测，以及会话繁忙时的本地 FIFO 排队（基于 `session:turnEnded` 事件与兜底轮询自动推进）、`GET /v1/sessions/:id` 队列合并和 `POST /v1/turns/pocket-q-*:cancel` 排队取消。
+- **面板即时开关与实时状态徽标**：在高级设置新增「手机发消息继承本机权限（免本地弹窗）」即时切换开关（`inheritDesktopPermissions`，默认开启）与中英文状态徽标（生效 / 已关闭 / 自定义上游暂停 / 需重启激活权限 / 排队数）。
+- **新增 `desktop.control` 权限声明**：在 `manifest.json` 中补充 `desktop.control` 权限以启用宿主直连能力。
+
+### 修复与加固
+- 适配 PI-Desktop 宿主 `agent/getStatus` 嵌套 `{ status: { sessionId, isRunning } }` 返回结构与 IPC 异常错误码提取。
+- 加固上传流中止/超时处理，防止客户端断连导致并发上传槽位泄漏；修复 Multipart 边界前缀碰撞与 RFC 2046 行尾空白解析。
+- 修复关闭直连开关后队列派发行为（暂停继续派发的同时保留排队可视化与取消能力，重新开启后自动续跑），以及合并 `GET /v1/sessions/:id` 时保留上游 `Set-Cookie`（HTTPS 自动补齐 `Secure`）与其他响应头。
+- 修复 `SettingsStore.save` 写链异常后的恢复机制，并补充 `tests/desktop-turn.test.js`（全部单元与集成测试共 21 项通过）。
+
 ## [0.1.0] - 2026-12-18
 
 ### 新增功能

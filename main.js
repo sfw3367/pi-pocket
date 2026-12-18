@@ -70,6 +70,9 @@ async function ensureInitialized() {
     settingsStore,
     upstreamWatcher,
     dataDir,
+    desktopApi: globalThis.pi?.desktop ?? null,
+    eventsApi: globalThis.pi?.events ?? null,
+    desktopDataDir: path.join(os.homedir(), ".pi-desktop"),
     log: getLogger(),
   });
 
@@ -283,6 +286,15 @@ async function onPanelInvoke(channel, payload = {}) {
       return svc.getSnapshot({ probeUpstream: false, pairCode: data.pairCode || "" });
     }
 
+    case "pocket.dispatch.setInherit": {
+      const enabled =
+        "enabled" in data
+          ? Boolean(data.enabled)
+          : Boolean(data.inheritDesktopPermissions);
+      await settingsStore.update({ inheritDesktopPermissions: enabled });
+      return svc.getSnapshot({ probeUpstream: false, pairCode: data.pairCode || "" });
+    }
+
     case "pocket.settings.update": {
       const patch = {};
       let needProxyRestart = false;
@@ -293,6 +305,9 @@ async function onPanelInvoke(channel, payload = {}) {
       }
       if ("compressionEnabled" in data) {
         patch.compressionEnabled = Boolean(data.compressionEnabled);
+      }
+      if ("inheritDesktopPermissions" in data) {
+        patch.inheritDesktopPermissions = Boolean(data.inheritDesktopPermissions);
       }
       if ("upstreamOverride" in data) {
         const raw = String(data.upstreamOverride ?? "").trim();
@@ -308,7 +323,9 @@ async function onPanelInvoke(channel, payload = {}) {
       if (needProxyRestart) {
         await svc.restartProxy();
       }
-      return svc.getSnapshot({ probeUpstream: true, pairCode: data.pairCode || "" });
+      const shouldProbe =
+        needProxyRestart || "proxyPort" in data || "upstreamOverride" in data;
+      return svc.getSnapshot({ probeUpstream: shouldProbe, pairCode: data.pairCode || "" });
     }
 
     case "pocket.reset": {

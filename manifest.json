@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "local.pi-pocket",
   "name": "PI Pocket",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Remote phone access for PI-Desktop via LAN reverse proxy and Cloudflare Quick/Named Tunnel, with dual-layer PIN protection, SSE streaming, self-healing tunnel monitoring, and QR code pairing.",
   "i18n": {
     "en": {
@@ -83,7 +83,8 @@
   },
   "permissions": [
     "ui.panel",
-    "background.service"
+    "background.service",
+    "desktop.control"
   ],
   "engines": {
     "piDesktop": ">=0.20.0"

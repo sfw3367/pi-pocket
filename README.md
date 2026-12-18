@@ -1,9 +1,9 @@
 # PI Pocket — PI-Desktop 手机远程访问插件
 
-> 手机扫码即可远程同步使用电脑上的 **PI-Desktop** —— 复用官方原生移动端 `LAN WebUI` 底座，提供多网卡局域网反代网关、Cloudflare 快速/固定域名公网隧道、双层 PIN 纵深安全防护、SSE 零缓冲流式透传与断线自愈。
+> 手机扫码即可远程同步使用电脑上的 **PI-Desktop** —— 复用官方原生移动端 `LAN WebUI` 底座，提供多网卡局域网反代网关、Cloudflare 快速/固定域名公网隧道、双层 PIN 纵深安全防护、手机发消息继承本机权限（免本地弹窗）、SSE 零缓冲流式透传与断线自愈。
 
 - **插件 ID**：`local.pi-pocket`
-- **当前版本**：`0.1.0`
+- **当前版本**：`0.2.0`
 - **适用版本**：PI-Desktop `>= 0.20.0`
 - **运行依赖**：零外部 `node_modules` 依赖（纯 Node.js 标准库实现，内置纯 JS 二维码 SVG 生成器）
 
@@ -43,6 +43,7 @@
   - 外层由 PI Pocket 提供独立 `pi_pocket_auth` Cookie + CSPRNG 随机/自定义 PIN（8–64 位）+ IP/全局三层防爆破限流；
   - 内层完整保留 PI-Desktop 原生 6 位设备配对码、`pi_lan` Cookie 与 CSRF 校验；
   - 在面板顶部粘贴一次 6 位配对码即可写入二维码 `#pair=XXXXXX`，手机扫码通过外层 PIN 后自动保留 hash 预填配对码，实现一码直通。
+- **手机发消息继承本机权限（免本地弹窗）**：通过 PI-Desktop 宿主接口（`desktop.control` / `agent/prompt`）直连派发手机端消息，完整沿用桌面端当前会话的权限模式（例如全自动 `Auto`），不再被原生局域网 WebUI 降级为每次本地弹窗询问；完整兼容纯文本 JSON、Multipart 图片/文件附件、`Idempotency-Key` 幂等重放与会话繁忙时的 FIFO 排队及取消，支持在面板「高级设置」中即时开关。
 - **SSE 实时流透传 & 智能压缩**：`text/event-stream` 全程零缓冲直传并在客户端断开时即时释放上游连接；普通静态与文本响应（≥ 1 KiB）支持 Brotli (q=6) / Gzip 压缩，显著提升移动网络加载速度。
 
 ---
@@ -61,10 +62,14 @@
                                                    • 局域网总开关 & 外层 PIN 门禁 + 三层防爆破
                                                    • 同源校验 & Host/Origin/Referer 安全改写
                                                    • SSE 零缓冲透传 / Brotli·Gzip 压缩
+                                                   • 发消息直连调度（校验 /v1/me、CSRF、只读/归档后走宿主直连）
                                                                      │
-                                                                     ▼
-                                                 PI-Desktop 原生 LAN WebUI（默认 :37180）
-                                                   • 原生 6 位设备配对码 + pi_lan Cookie + CSRF
+                                               ┌─────────────────────┴─────────────────────┐
+                                               ▼                                           ▼
+                              常规路由 / SSE / 鉴权校验                           发消息直连（可开关）
+                         PI-Desktop 原生 LAN WebUI（默认 :37180）         PI-Desktop 宿主 agent/prompt
+                           • 原生 6 位设备配对码 + pi_lan + CSRF          • 沿用本机权限模式（如 Auto）
+                                                                         • 流式事件自动推回原生 SSE
 ```
 
 ---
@@ -73,10 +78,10 @@
 
 ### 方式一：下载 `.piplug` 安装包直接导入（推荐）
 
-1. 前往本仓库的 [Releases 页面](https://github.com/sfw3367/pi-pocket/releases)，下载最新版本的 `local.pi-pocket-0.1.0.piplug`。
+1. 前往本仓库的 [Releases 页面](https://github.com/sfw3367/pi-pocket/releases)，下载最新版本的 `local.pi-pocket-0.2.0.piplug`。
 2. 打开 **PI-Desktop**，进入左侧 **插件（Plugins）** 页面。
-3. 点击 **从本地安装包导入（Install from Package / `.piplug`）**，选择刚下载的 `local.pi-pocket-0.1.0.piplug` 完成安装并启用。
-4. 如需立即激活后台网关服务权限，建议在首次安装后重启一次 PI-Desktop。
+3. 点击 **从本地安装包导入（Install from Package / `.piplug`）**，选择刚下载的 `local.pi-pocket-0.2.0.piplug` 完成安装并启用（确认授予 `ui.panel`、`background.service`、`desktop.control` 权限）。
+4. 首次安装或升级后建议重启一次 PI-Desktop，以激活后台网关服务与宿主直连权限。
 
 ### 方式二：从源码克隆并本地打包
 
@@ -161,6 +166,7 @@ git clone https://github.com/sfw3367/pi-pocket.git
 | **密钥与配置隔离** | 插件所有运行配置独立原子写入 `<dataDir>/pocket-config.json`（文件权限 `0600`），与 PI-Desktop 宿主管理的 `settings.json` 完全隔离；读取/写入前自动检测文件变更防止旧进程覆写。 |
 | **Token 保护** | `tunnelToken` 仅在后端写入磁盘，前端面板只接收 `hasTunnelToken` 布尔状态从不回显明文；启动 `cloudflared` 时通过 `TUNNEL_TOKEN` 环境变量传入，不出现在命令行参数中。 |
 | **同源校验** | 对外部非 GET/HEAD 请求先校验外部 `Origin` / `Referer` 同源性，通过后再重写为上游 LAN WebUI 地址转发。 |
+| **宿主直连权限边界** | 开启「手机发消息继承本机权限」时，拦截 `POST /v1/sessions/:id/turns` 前仍严格经过外层 PIN 门禁 + 上游 `GET /v1/me`（原生 `pi_lan` Cookie、常时间比对 `X-CSRF-Token`、`access.chat`）+ `GET /v1/sessions/:id`（`readOnly` / `archived` / `canSelectModel`）校验；关闭开关或启用自定义上游时自动退回原生透传，且不再派发排队消息。开启期间请务必使用强公网 PIN 并妥善保管。 |
 
 ---
 
@@ -176,7 +182,7 @@ git clone https://github.com/sfw3367/pi-pocket.git
 ### 后台服务与权限
 
 - **后台服务**：`pocket-gateway`（`PI Pocket Remote Gateway`），随 PI-Desktop 启动自动拉起本地代理并按需恢复上次开启的公网隧道。
-- **申请权限**：`ui.panel`、`background.service`。
+- **申请权限**：`ui.panel`、`background.service`、`desktop.control`（用于「手机发消息继承本机权限」宿主直连调度）。
 
 ### 持久化配置文件
 
@@ -192,10 +198,11 @@ git clone https://github.com/sfw3367/pi-pocket.git
 ├── manifest.json             # PI-Desktop 插件清单（权限、命令、后台服务、国际化描述）
 ├── main.js                   # 插件主入口（生命周期管理、命令/服务注册、面板 IPC 分发）
 ├── lib/
+│   ├── desktop-turn.js       # 宿主直连发消息调度（/v1/me+CSRF 校验、Multipart 附件、幂等与 FIFO 排队）
 │   ├── ip.js                 # 多网卡识别、虚拟网卡过滤与 Fail-Closed 来源分类
 │   ├── proxy.js              # Host/Origin 改写反向代理、PIN 门禁、三层限流、SSE 透传与压缩
 │   ├── qr-svg.js             # 零依赖纯 JS ISO/IEC 18004 QR Code SVG 生成器
-│   ├── service.js            # 网关与隧道生命周期编排、/ready 健康探活与指数退避自愈
+│   ├── service.js            # 网关与隧道生命周期编排、/ready 健康探活、宿主权限探测与指数退避自愈
 │   ├── settings.js           # pocket-config.json 原子持久化、防覆写重载与旧配置迁移
 │   ├── tunnel.js             # cloudflared 自动发现/下载、Quick & Named 隧道进程管理
 │   └── upstream.js           # ~/.pi-desktop/lan-webui.json 实时监听与上游连通探测
@@ -204,7 +211,8 @@ git clone https://github.com/sfw3367/pi-pocket.git
 │   ├── app.js                # 面板交互逻辑与中英文双语界面
 │   └── styles.css            # 面板样式表
 ├── tests/
-│   └── pi-pocket.test.js     # 单元与端到端回归测试（Node.js 内置 node:test）
+│   ├── desktop-turn.test.js  # 宿主直连发消息、安全门禁、附件解析、幂等与排队自动化测试
+│   └── pi-pocket.test.js     # 反代网关、限流、隧道与端到端回归测试（Node.js 内置 node:test）
 ├── CHANGELOG.md              # 中文更新日志
 ├── LICENSE                   # MIT 开源协议
 └── README.md                 # 本说明文档
@@ -218,7 +226,7 @@ git clone https://github.com/sfw3367/pi-pocket.git
 
 ```bash
 # 运行全部单元与回归测试（需 Node.js >= 18）
-node --test ./tests/pi-pocket.test.js
+node --test ./tests/pi-pocket.test.js ./tests/desktop-turn.test.js
 ```
 
 打包 `.piplug` 安装包时，请使用 PI-Desktop 官方提供的 `PluginCheck` 与 `PluginPack` 工具（PI-Desktop 安装器要求 `.piplug` 为无压缩 STORE 模式的归档，请勿直接用常规压缩软件打包）。
@@ -242,6 +250,12 @@ node --test ./tests/pi-pocket.test.js
 **4. 开启公网隧道一直停留在「连接中」？**
 - 查看是否已安装 `cloudflared`（顶部 `cloudflared` 状态指示灯）；
 - 若所在网络封锁特殊端口，插件已默认采用 `--protocol http2` 并剥离系统代理环境变量；可尝试检查本机是否能直连 Cloudflare 443 端口。
+
+**5. 手机发消息仍提示在电脑上点允许，或面板提示「需重启 PI-Desktop 激活权限」？**
+- 升级至 `0.2.0` 后新增了 `desktop.control` 权限，请在 PI-Desktop 插件页确认授权并**重启一次 PI-Desktop**；
+- 打开 PI Pocket 面板 → 展开「高级设置与诊断」，确认「手机发消息继承本机权限（免本地弹窗）」为开启状态，且状态徽标显示 **已生效（宿主直连）**；
+- 若填写了「手动覆盖上游地址」，宿主直连会自动暂停（仅针对本机原生 LAN WebUI 生效），清空覆盖地址后即可恢复；
+- 该功能会继承桌面端对应会话当前的权限模式（如 `Auto`），请确保桌面端会话已设为期望的权限模式。
 
 ---
 
