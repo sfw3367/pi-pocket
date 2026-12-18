@@ -1,0 +1,12 @@
+# Build artifacts (download prebuilt .piplug from GitHub Releases)
+dist/
+*.piplug
+
+# Runtime & OS files
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+pocket-config.json
+settings.json

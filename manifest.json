@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "id": "local.pi-pocket",
+  "name": "PI Pocket",
+  "version": "0.1.0",
+  "description": "Remote phone access for PI-Desktop via LAN reverse proxy and Cloudflare Quick/Named Tunnel, with dual-layer PIN protection, SSE streaming, self-healing tunnel monitoring, and QR code pairing.",
+  "i18n": {
+    "en": {
+      "name": "PI Pocket",
+      "description": "Remote phone access for PI-Desktop via multi-interface LAN proxy and Cloudflare Quick/Named Tunnel with PIN gatekeeper, SSE zero-buffer streaming, and self-healing."
+    },
+    "zh-CN": {
+      "name": "PI Pocket 手机远程访问",
+      "description": "手机扫码远程同步访问电脑上的 PI-Desktop：支持局域网多网卡选择、Cloudflare 快速/固定域名公网隧道、独立公网/局域网 PIN 防护、SSE 实时流透传与断线自愈。"
+    }
+  },
+  "author": "sfw3367",
+  "main": "main.js",
+  "ui": {
+    "panel": "renderer/index.html",
+    "title": {
+      "en": "PI Pocket — Phone Access",
+      "zh-CN": "PI Pocket — 手机访问"
+    },
+    "width": 940,
+    "height": 780
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "pi-pocket.open",
+        "title": "PI Pocket: Open Phone Access Panel",
+        "keywords": [
+          "pocket",
+          "phone",
+          "mobile",
+          "remote",
+          "tunnel",
+          "qr",
+          "手机",
+          "远程",
+          "扫码",
+          "公网",
+          "隧道"
+        ],
+        "category": "PI Pocket"
+      },
+      {
+        "id": "pi-pocket.tunnel.toggle",
+        "title": "PI Pocket: Toggle Public Tunnel",
+        "keywords": [
+          "pocket",
+          "tunnel",
+          "public",
+          "cloudflared",
+          "公网",
+          "隧道"
+        ],
+        "category": "PI Pocket"
+      }
+    ],
+    "services": [
+      {
+        "id": "pocket-gateway",
+        "label": "PI Pocket Remote Gateway",
+        "title": "PI Pocket Remote Gateway"
+      }
+    ],
+    "settings": [
+      {
+        "key": "proxyPort",
+        "title": "Proxy listen port (default 37181)",
+        "type": "number",
+        "default": 37181
+      },
+      {
+        "key": "autoStartProxy",
+        "title": "Start local gateway proxy automatically on startup",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  },
+  "permissions": [
+    "ui.panel",
+    "background.service"
+  ],
+  "engines": {
+    "piDesktop": ">=0.20.0"
+  },
+  "activationEvents": [
+    "onStartup",
+    "onCommand:pi-pocket.open",
+    "onCommand:pi-pocket.tunnel.toggle"
+  ]
+}

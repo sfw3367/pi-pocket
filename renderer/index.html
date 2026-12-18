@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="pi-plugin-chrome" content="v2" />
+    <title>PI Pocket — Phone Access</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <!-- Header -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="7" y="2" width="10" height="20" rx="2.5"></rect>
+              <line x1="12" y1="18" x2="12.01" y2="18"></line>
+            </svg>
+          </div>
+          <div>
+            <h1 data-i18n="title">PI Pocket 手机访问</h1>
+            <p data-i18n="subtitle">手机扫码远程同步使用 PI-Desktop（局域网 + Cloudflare 公网隧道）</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn-sm" data-i18n="refresh">刷新</button>
+          <button id="langToggleBtn" class="btn-sm">EN</button>
+        </div>
+      </header>
+
+      <!-- Live status strip -->
+      <section class="status-strip" aria-label="Status">
+        <span id="pillProxy" class="pill">
+          <span class="dot"></span>
+          <span id="pillProxyText">...</span>
+        </span>
+        <span id="pillUpstream" class="pill">
+          <span class="dot"></span>
+          <span id="pillUpstreamText">...</span>
+        </span>
+        <span id="pillCloudflared" class="pill">
+          <span class="dot"></span>
+          <span id="pillCloudflaredText">...</span>
+        </span>
+      </section>
+
+      <!-- Upstream LAN WebUI warning banner -->
+      <section id="upstreamWarnBanner" class="banner banner-warn hidden">
+        <div>
+          <strong data-i18n="upstreamWarnTitle">需要先开启 PI-Desktop 原生局域网 WebUI</strong>
+          <div data-i18n="upstreamWarnBody"></div>
+          <div id="upstreamWarnDetail" class="muted" style="margin-top:4px;font-family:var(--mono);font-size:11px;"></div>
+        </div>
+        <button id="recheckUpstreamBtn" class="btn-sm" data-i18n="recheck">重新检测</button>
+      </section>
+
+      <!-- Action error banner -->
+      <section id="actionErrorBanner" class="banner banner-err hidden">
+        <div id="actionErrorText"></div>
+        <button id="dismissErrorBtn" class="btn-sm">✕</button>
+      </section>
+
+      <!-- One-Scan Pairing Code Helper -->
+      <section class="pair-bar">
+        <div class="pair-bar-info">
+          <div class="pair-bar-title">
+            <span data-i18n="pairHelperTitle">一次性扫码配对辅助（可选）</span>
+            <span id="pairAppliedBadge" class="pill pill-ok hidden" style="margin-left:6px;padding:1px 8px;font-size:11px;" data-i18n="pairApplied">已写入二维码</span>
+          </div>
+          <div class="pair-bar-sub" data-i18n="pairHelperSub"></div>
+        </div>
+        <div class="pair-bar-controls">
+          <input id="pairCodeInput" class="pair-input" type="text" inputmode="numeric" maxlength="6" data-i18n-placeholder="pairPlaceholder" />
+          <button id="clearPairCodeBtn" class="btn-sm" data-i18n="clear">清除</button>
+        </div>
+      </section>
+
+      <!-- Dual Access Cards: LAN & Public -->
+      <section class="access-grid">
+        <!-- LAN Card -->
+        <article class="card">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <h2 data-i18n="lanTitle">局域网访问</h2>
+              <p data-i18n="lanSub"></p>
+            </div>
+            <label class="switch" title="LAN Access">
+              <input id="lanToggle" type="checkbox" checked />
+              <span class="switch-track"></span>
+            </label>
+          </div>
+
+          <div class="qr-row">
+            <div id="lanQrFrame" class="qr-frame hidden">
+              <img id="lanQrImg" alt="LAN QR Code" />
+            </div>
+            <div id="lanQrPlaceholder" class="qr-placeholder">
+              <span id="lanQrPlaceholderText">...</span>
+            </div>
+            <div class="qr-meta">
+              <div class="url-box">
+                <span id="lanUrlText" class="url-text">—</span>
+                <button id="copyLanUrlBtn" class="btn-sm" data-i18n="copy">复制</button>
+              </div>
+              <div class="field">
+                <span class="label" data-i18n="adapterLabel">网卡 / IPv4 选择</span>
+                <select id="lanAdapterSelect" class="input-full"></select>
+              </div>
+              <div class="row-inline">
+                <input id="lanManualIp" type="text" class="input-mono" style="flex:1;" data-i18n-placeholder="manualIpPlaceholder" />
+                <button id="applyLanIpBtn" class="btn-sm" data-i18n="apply">应用</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <div class="row-between">
+              <div>
+                <div class="label" data-i18n="lanPinLabel">局域网 PIN 保护</div>
+                <div class="hint" data-i18n="lanPinHint"></div>
+              </div>
+              <label class="switch">
+                <input id="lanPinToggle" type="checkbox" />
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div id="lanPinControls" class="hidden">
+              <div class="pin-display">
+                <span id="lanPinCode" class="pin-code">••••••••</span>
+                <button id="lanPinEyeBtn" class="btn-sm" data-i18n="show">显示</button>
+                <button id="lanPinCopyBtn" class="btn-sm" data-i18n="copy">复制</button>
+                <button id="lanPinRefreshBtn" class="btn-sm" data-i18n="refreshPin">换一个</button>
+                <button id="lanPinCustomBtn" class="btn-sm" data-i18n="customPin">自定义</button>
+              </div>
+              <div id="lanCustomPinBox" class="row-inline hidden" style="margin-top:8px;">
+                <input id="lanCustomPinInput" type="text" class="input-mono" style="flex:1;" data-i18n-placeholder="customPinPlaceholder" />
+                <button id="saveLanCustomPinBtn" class="btn-sm btn-primary" data-i18n="save">保存</button>
+                <button id="cancelLanCustomPinBtn" class="btn-sm" data-i18n="cancel">取消</button>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Public Card -->
+        <article class="card">
+          <div class="card-header">
+            <div class="card-title-wrap">
+              <h2 data-i18n="publicTitle">公网访问</h2>
+              <p data-i18n="publicSub"></p>
+            </div>
+            <button id="publicToggleBtn" class="btn-primary" data-i18n="startPublic">开启公网访问</button>
+          </div>
+
+          <div id="publicPhaseBox" class="phase-box">...</div>
+
+          <div class="qr-row">
+            <div id="publicQrFrame" class="qr-frame hidden">
+              <img id="publicQrImg" alt="Public QR Code" />
+            </div>
+            <div id="publicQrPlaceholder" class="qr-placeholder">
+              <span id="publicQrPlaceholderText">...</span>
+            </div>
+            <div class="qr-meta">
+              <div class="url-box">
+                <span id="publicUrlText" class="url-text">—</span>
+                <button id="copyPublicUrlBtn" class="btn-sm" data-i18n="copy">复制</button>
+              </div>
+              <div class="label" data-i18n="publicPinLabel">公网 PIN（强制开启）</div>
+              <div class="pin-display">
+                <span id="publicPinCode" class="pin-code">••••••••</span>
+                <button id="publicPinEyeBtn" class="btn-sm" data-i18n="show">显示</button>
+                <button id="publicPinCopyBtn" class="btn-sm" data-i18n="copy">复制</button>
+              </div>
+              <div class="row-inline">
+                <button id="publicPinRefreshBtn" class="btn-sm" data-i18n="refreshPin">换一个</button>
+                <button id="publicPinCustomBtn" class="btn-sm" data-i18n="customPin">自定义</button>
+              </div>
+              <div id="publicCustomPinBox" class="row-inline hidden">
+                <input id="publicCustomPinInput" type="text" class="input-mono" style="flex:1;" data-i18n-placeholder="customPinPlaceholder" />
+                <button id="savePublicCustomPinBtn" class="btn-sm btn-primary" data-i18n="save">保存</button>
+                <button id="cancelPublicCustomPinBtn" class="btn-sm" data-i18n="cancel">取消</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="publicPinHint" class="hint"></div>
+        </article>
+      </section>
+
+      <!-- Tunnel Mode Configuration -->
+      <section id="tunnelModeCard" class="card" data-selected-mode="quick">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <h2 data-i18n="tunnelModeTitle">公网隧道模式与 Cloudflare 配置</h2>
+            <p data-i18n="tunnelModeSub"></p>
+          </div>
+          <div class="segmented" role="tablist">
+            <button id="modeQuickBtn" class="active" data-i18n="modeQuick">快速隧道</button>
+            <button id="modeNamedBtn" data-i18n="modeNamed">固定域名</button>
+          </div>
+        </div>
+
+        <div id="quickModePanel" class="hint" data-i18n="quickGuide"></div>
+
+        <div id="namedModePanel" class="form-grid hidden">
+          <div class="field field-span-2">
+            <span class="label" data-i18n="namedOriginLabel">Cloudflare 后台 Service 目标地址</span>
+            <div class="row-inline">
+              <span id="namedOriginText" class="code-chip">http://127.0.0.1:37181</span>
+              <button id="copyNamedOriginBtn" class="btn-sm" data-i18n="copy">复制</button>
+              <span class="hint" data-i18n="namedOriginHint"></span>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="tunnelHostnameInput" data-i18n="fixedHostnameLabel">固定域名（Hostname）</label>
+            <input id="tunnelHostnameInput" type="text" class="input-full input-mono" data-i18n-placeholder="fixedHostnamePlaceholder" />
+          </div>
+          <div class="field">
+            <div class="row-between">
+              <label class="label" for="tunnelTokenInput" data-i18n="tokenLabel">Cloudflare Tunnel Token</label>
+              <span id="tokenStatusBadge" class="pill" style="padding:1px 8px;font-size:11px;"></span>
+            </div>
+            <div class="row-inline">
+              <input id="tunnelTokenInput" type="password" class="input-mono" style="flex:1;" autocomplete="off" data-i18n-placeholder="tokenPlaceholder" />
+              <button id="clearTokenBtn" class="btn-sm btn-danger hidden" data-i18n="clearToken">清除 Token</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="form-grid">
+          <div class="field field-span-2">
+            <div class="row-between">
+              <label class="label" for="cloudflaredPathInput" data-i18n="cloudflaredPathLabel">cloudflared 路径覆盖（可选）</label>
+              <span id="detectedCloudflaredHint" class="hint" style="font-family:var(--mono);"></span>
+            </div>
+            <div class="row-inline">
+              <input id="cloudflaredPathInput" type="text" class="input-mono" style="flex:1;" data-i18n-placeholder="cloudflaredPathPlaceholder" />
+              <button id="saveTunnelConfigBtn" class="btn-primary" data-i18n="saveTunnelConfig">保存隧道配置</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Advanced & Diagnostics -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <h2 data-i18n="advancedTitle">高级设置与诊断</h2>
+            <p data-i18n="advancedSub"></p>
+          </div>
+          <div class="row-inline">
+            <button id="restartProxyBtn" class="btn-sm" data-i18n="restartProxy">重启本地代理</button>
+            <button id="resetBtn" class="btn-sm btn-danger" data-i18n="resetBtn">恢复默认设置</button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="field">
+            <label class="label" for="proxyPortInput" data-i18n="proxyPortLabel">本地代理端口</label>
+            <input id="proxyPortInput" type="number" min="1024" max="65535" class="input-full input-mono" />
+          </div>
+          <div class="field">
+            <label class="label" for="upstreamOverrideInput" data-i18n="upstreamOverrideLabel">手动覆盖上游地址</label>
+            <input id="upstreamOverrideInput" type="text" class="input-full input-mono" data-i18n-placeholder="upstreamOverridePlaceholder" />
+          </div>
+          <div class="field field-span-2">
+            <label class="label" for="blacklistInput" data-i18n="blacklistLabel">忽略的网卡名或 IP</label>
+            <input id="blacklistInput" type="text" class="input-full input-mono" data-i18n-placeholder="blacklistPlaceholder" />
+          </div>
+        </div>
+
+        <div class="row-between">
+          <label class="switch">
+            <input id="compressionToggle" type="checkbox" checked />
+            <span class="switch-track"></span>
+            <span data-i18n="compressionLabel">启用 Brotli / Gzip 压缩</span>
+          </label>
+          <button id="saveAdvancedBtn" class="btn-primary" data-i18n="saveAdvanced">保存并应用</button>
+        </div>
+      </section>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
